@@ -73,6 +73,7 @@ jobs:
 
           python3 - << 'PYEOF'
           import os
+          import sys
           import xml.sax.saxutils as saxutils
 
           app_name = os.environ["APP_NAME"]
@@ -81,9 +82,26 @@ jobs:
           app_version = os.environ["APP_VERSION"]
           cache_mode = os.environ["CACHE_MODE"]
 
+          java_keywords = {
+              "abstract", "assert", "boolean", "break", "byte", "case", "catch",
+              "char", "class", "const", "continue", "default", "do", "double",
+              "else", "enum", "extends", "final", "finally", "float", "for",
+              "goto", "if", "implements", "import", "instanceof", "int",
+              "interface", "long", "native", "new", "package", "private",
+              "protected", "public", "return", "short", "static", "strictfp",
+              "super", "switch", "synchronized", "this", "throw", "throws",
+              "transient", "try", "void", "volatile", "while"
+          }
+
+          parts = pkg_name.split(".")
+          bad_parts = [p for p in parts if p in java_keywords]
+          if bad_parts:
+              print(f"Erro: package_name contem palavra reservada do Java: {', '.join(bad_parts)}", file=sys.stderr)
+              sys.exit(1)
+
           base_dir = "android-app"
           app_dir = os.path.join(base_dir, "app")
-          pkg_path = os.path.join(app_dir, "src", "main", "java", *pkg_name.split("."))
+          pkg_path = os.path.join(app_dir, "src", "main", "java", *parts)
           layout_dir = os.path.join(app_dir, "src", "main", "res", "layout")
           values_dir = os.path.join(app_dir, "src", "main", "res", "values")
 
@@ -144,8 +162,19 @@ jobs:
                   "        targetCompatibility JavaVersion.VERSION_17\n"
                   "    }\n"
                   "}\n\n"
+                  "configurations.all {\n"
+                  "    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'\n"
+                  "    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'\n"
+                  "    resolutionStrategy.eachDependency { details ->\n"
+                  "        if (details.requested.group == 'org.jetbrains.kotlin' && details.requested.name.startsWith('kotlin-stdlib')) {\n"
+                  "            details.useVersion '1.8.22'\n"
+                  "            details.because 'Evitar conflito de classes duplicadas entre kotlin-stdlib e modulos jdk7/jdk8'\n"
+                  "        }\n"
+                  "    }\n"
+                  "}\n\n"
                   "dependencies {\n"
                   "    implementation 'androidx.appcompat:appcompat:1.7.0'\n"
+                  "    implementation 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'\n"
                   "}\n"
               )
 
