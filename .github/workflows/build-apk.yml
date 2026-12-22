@@ -28,6 +28,11 @@ on:
         required: false
         default: "cache_enabled"
         type: string
+      icon_base64:
+        description: "Imagem do icone em Base64 (PNG)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   build-apk:
@@ -63,6 +68,7 @@ jobs:
           TARGET_URL: "${{ inputs.target_url }}"
           APP_VERSION: "${{ inputs.app_version }}"
           CACHE_MODE: "${{ inputs.cache_mode }}"
+          ICON_BASE64: "${{ inputs.icon_base64 }}"
         run: |
           set -euo pipefail
 
@@ -72,6 +78,8 @@ jobs:
           fi
 
           python3 - << 'PYEOF'
+          import base64
+          import io
           import os
           import sys
           import xml.sax.saxutils as saxutils
@@ -81,6 +89,7 @@ jobs:
           target_url = os.environ["TARGET_URL"]
           app_version = os.environ["APP_VERSION"]
           cache_mode = os.environ["CACHE_MODE"]
+          icon_b64 = os.environ.get("ICON_BASE64", "").strip()
 
           java_keywords = {
               "abstract", "assert", "boolean", "break", "byte", "case", "catch",
@@ -104,10 +113,51 @@ jobs:
           pkg_path = os.path.join(app_dir, "src", "main", "java", *parts)
           layout_dir = os.path.join(app_dir, "src", "main", "res", "layout")
           values_dir = os.path.join(app_dir, "src", "main", "res", "values")
+          res_dir = os.path.join(app_dir, "src", "main", "res")
 
           os.makedirs(pkg_path, exist_ok=True)
           os.makedirs(layout_dir, exist_ok=True)
           os.makedirs(values_dir, exist_ok=True)
+
+          mipmap_sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          icon_bytes = None
+          if icon_b64:
+              if "," in icon_b64:
+                  icon_b64 = icon_b64.split(",", 1)[1]
+              try:
+                  icon_bytes = base64.b64decode(icon_b64, validate=False)
+              except Exception as e:
+                  print(f"Aviso: falha ao decodificar icon_base64 ({e}), seguindo sem icone customizado.", file=sys.stderr)
+                  icon_bytes = None
+
+          has_custom_icon = False
+          if icon_bytes:
+              try:
+                  from PIL import Image
+                  pil_img = Image.open(io.BytesIO(icon_bytes)).convert("RGBA")
+                  for folder, px in mipmap_sizes.items():
+                      out_folder = os.path.join(res_dir, folder)
+                      os.makedirs(out_folder, exist_ok=True)
+                      resized = pil_img.resize((px, px), Image.Resampling.LANCZOS)
+                      resized.save(os.path.join(out_folder, "ic_launcher.png"), format="PNG")
+                      resized.save(os.path.join(out_folder, "ic_launcher_round.png"), format="PNG")
+                  has_custom_icon = True
+              except ImportError:
+                  for folder in mipmap_sizes:
+                      out_folder = os.path.join(res_dir, folder)
+                      os.makedirs(out_folder, exist_ok=True)
+                      with open(os.path.join(out_folder, "ic_launcher.png"), "wb") as f:
+                          f.write(icon_bytes)
+                      with open(os.path.join(out_folder, "ic_launcher_round.png"), "wb") as f:
+                          f.write(icon_bytes)
+                  has_custom_icon = True
 
           with open(os.path.join(base_dir, "build.gradle"), "w", encoding="utf-8") as f:
               f.write(
@@ -178,8 +228,8 @@ jobs:
                   "}\n"
               )
 
-          esc_name = saxutils.escape(app_name, entities={"\"": "&quot;", "'": "&apos;"})
-          esc_url = saxutils.escape(target_url, entities={"\"": "&quot;", "'": "&apos;"})
+          esc_name = saxutils.escape(app_name, entities={"\"": """, "'": "'"})
+          esc_url = saxutils.escape(target_url, entities={"\"": """, "'": "'"})
 
           with open(os.path.join(values_dir, "strings.xml"), "w", encoding="utf-8") as f:
               f.write(
@@ -198,6 +248,13 @@ jobs:
                   "    android:layout_height=\"match_parent\" />\n"
               )
 
+          icon_attrs = ""
+          if has_custom_icon:
+              icon_attrs = (
+                  "        android:icon=\"@mipmap/ic_launcher\"\n"
+                  "        android:roundIcon=\"@mipmap/ic_launcher_round\"\n"
+              )
+
           with open(os.path.join(app_dir, "src", "main", "AndroidManifest.xml"), "w", encoding="utf-8") as f:
               f.write(
                   "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
@@ -205,6 +262,7 @@ jobs:
                   "    <uses-permission android:name=\"android.permission.INTERNET\" />\n"
                   "    <application\n"
                   "        android:allowBackup=\"true\"\n"
+                  f"{icon_attrs}"
                   "        android:label=\"@string/app_name\"\n"
                   "        android:usesCleartextTraffic=\"true\"\n"
                   "        android:theme=\"@style/Theme.AppCompat.Light.NoActionBar\">\n"
