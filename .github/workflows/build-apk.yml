@@ -48,6 +48,14 @@ jobs:
           api-level: 34
           build-tools: "34.0.0"
 
+      - name: Accept Android SDK Licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_DIR/licenses"
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+
       - name: Prepare Android project
         shell: bash
         run: |
@@ -60,7 +68,7 @@ jobs:
           CACHE_MODE="${{ inputs.cache_mode }}"
 
           if ! [[ "$PKG_NAME" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]]; then
-            echo "Erro: package_name invalido."
+            echo "Erro: package_name invalido. Use formato como com.empresa.app"
             exit 1
           fi
 
