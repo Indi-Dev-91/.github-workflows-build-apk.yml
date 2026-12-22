@@ -57,28 +57,39 @@ jobs:
           CACHE_MODE="${{ inputs.cache_mode }}"
 
           if ! [[ "$PKG_NAME" =~ ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$ ]]; then
-            echo "Erro: package_name invalido. Use formato como com.empresa.app"
+            echo "Erro: package_name invalido."
             exit 1
           fi
 
           mkdir -p android-app/app/src/main/java android-app/app/src/main/res/layout android-app/app/src/main/res/values
 
-          printf '%s\n' \
-            'buildscript {' \
-            '    repositories { google(); mavenCentral() }' \
-            '    dependencies { classpath "com.android.tools.build:gradle:8.5.2" }' \
-            '}' \
-            'allprojects {' \
-            '    repositories { google(); mavenCentral() }' \
-            '}' > android-app/build.gradle
+          cat << 'EOF' > android-app/build.gradle
+          buildscript {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+              dependencies {
+                  classpath "com.android.tools.build:gradle:8.5.2"
+              }
+          }
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          EOF
 
-          printf '%s\n' \
-            'rootProject.name = "GeneratedWebApk"' \
-            "include ':app'" > android-app/settings.gradle
+          cat << 'EOF' > android-app/settings.gradle
+          rootProject.name = "GeneratedWebApk"
+          include ':app'
+          EOF
 
-          printf '%s\n' \
-            'org.gradle.jvmargs=-Xmx2048m' \
-            'android.useAndroidX=true' > android-app/gradle.properties
+          cat << 'EOF' > android-app/gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
 
           if [ ! -f android-app/gradlew ]; then
             (cd android-app && gradle wrapper --gradle-version 8.7 --distribution-type bin && chmod +x gradlew)
@@ -95,7 +106,7 @@ jobs:
             WEBVIEW_CACHE_CONST="WebSettings.LOAD_DEFAULT"
           fi
 
-          cat <<EOF > android-app/app/build.gradle
+          cat << EOF > android-app/app/build.gradle
           plugins {
               id 'com.android.application'
           }
@@ -110,8 +121,12 @@ jobs:
                   versionName "$APP_VERSION"
               }
               buildTypes {
-                  release { minifyEnabled false }
-                  debug { minifyEnabled false }
+                  release {
+                      minifyEnabled false
+                  }
+                  debug {
+                      minifyEnabled false
+                  }
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -123,14 +138,14 @@ jobs:
           }
           EOF
 
-          cat <<EOF > android-app/app/src/main/res/values/strings.xml
+          cat << EOF > android-app/app/src/main/res/values/strings.xml
           <resources>
               <string name="app_name">$ESCAPED_APP_NAME</string>
               <string name="target_url">$ESCAPED_URL</string>
           </resources>
           EOF
 
-          cat <<'EOF' > android-app/app/src/main/res/layout/activity_main.xml
+          cat << 'EOF' > android-app/app/src/main/res/layout/activity_main.xml
           <?xml version="1.0" encoding="utf-8"?>
           <WebView xmlns:android="http://schemas.android.com/apk/res/android"
               android:id="@+id/webView"
@@ -138,7 +153,7 @@ jobs:
               android:layout_height="match_parent" />
           EOF
 
-          cat <<EOF > android-app/app/src/main/AndroidManifest.xml
+          cat << EOF > android-app/app/src/main/AndroidManifest.xml
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
@@ -162,7 +177,7 @@ jobs:
           PKG_PATH=$(printf '%s' "$PKG_NAME" | tr '.' '/')
           mkdir -p "android-app/app/src/main/java/$PKG_PATH"
 
-          cat <<EOF > "android-app/app/src/main/java/$PKG_PATH/MainActivity.java"
+          cat << EOF > "android-app/app/src/main/java/$PKG_PATH/MainActivity.java"
           package $PKG_NAME;
           import android.os.Bundle;
           import android.webkit.WebChromeClient;
