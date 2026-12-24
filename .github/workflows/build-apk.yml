@@ -231,8 +231,8 @@ jobs:
                   "}\n"
               )
 
-          esc_name = saxutils.escape(app_name, entities={"\"": """, "'": "'"})
-          esc_url = saxutils.escape(target_url, entities={"\"": """, "'": "'"})
+          esc_name = saxutils.escape(app_name, entities={"\"": "&quot;", "'": "&apos;"})
+          esc_url = saxutils.escape(target_url, entities={"\"": "&quot;", "'": "&apos;"})
 
           with open(os.path.join(values_dir, "strings.xml"), "w", encoding="utf-8") as f:
               f.write(
