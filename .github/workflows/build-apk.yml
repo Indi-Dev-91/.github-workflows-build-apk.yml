@@ -34,6 +34,9 @@ on:
         default: ""
         type: string
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -228,8 +231,8 @@ jobs:
                   "}\n"
               )
 
-          esc_name = saxutils.escape(app_name, entities={"\"": "&quot;", "'": "&apos;"})
-          esc_url = saxutils.escape(target_url, entities={"\"": "&quot;", "'": "&apos;"})
+          esc_name = saxutils.escape(app_name, entities={"\"": """, "'": "'"})
+          esc_url = saxutils.escape(target_url, entities={"\"": """, "'": "'"})
 
           with open(os.path.join(values_dir, "strings.xml"), "w", encoding="utf-8") as f:
               f.write(
@@ -318,8 +321,40 @@ jobs:
           cd android-app
           ./gradlew assembleDebug
 
+      - name: Prepare Release APK naming
+        shell: bash
+        env:
+          APP_NAME: "${{ inputs.app_name }}"
+          APP_VERSION: "${{ inputs.app_version }}"
+        run: |
+          set -euo pipefail
+          SLUG=$(printf '%s' "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//')
+          [ -z "$SLUG" ] && SLUG="app"
+          CLEAN_VER=$(printf '%s' "$APP_VERSION" | sed -E 's/^[vV]//; s/[[:space:]]+//g')
+          [ -z "$CLEAN_VER" ] && CLEAN_VER="1.0.0"
+          TAG="${SLUG}-v${CLEAN_VER}"
+          APK_NAME="${SLUG}-v${CLEAN_VER}.apk"
+          mkdir -p dist
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk "dist/${APK_NAME}"
+          {
+            echo "release_tag=${TAG}"
+            echo "apk_file=dist/${APK_NAME}"
+            echo "apk_name=${APK_NAME}"
+          } >> "$GITHUB_OUTPUT"
+        id: pkg
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.app_name }}-apk
-          path: android-app/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.pkg.outputs.apk_file }}
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.release_tag }}
+          name: "${{ inputs.app_name }} v${{ inputs.app_version }}"
+          files: ${{ steps.pkg.outputs.apk_file }}
+          draft: false
+          prerelease: false
+          make_latest: true
